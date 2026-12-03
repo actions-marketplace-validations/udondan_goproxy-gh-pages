@@ -1,0 +1,125 @@
+# For a guide to configuration, visit https://qlty.sh/d/config
+# Or for a full reference, visit https://qlty.sh/d/qlty-toml
+config_version = "0"
+
+exclude_patterns = [
+  "*_min.*",
+  "*-min.*",
+  "*.min.*",
+  "**/.yarn/**",
+  "**/*.d.ts",
+  "**/assets/**",
+  "**/bower_components/**",
+  "**/build/**",
+  "**/cache/**",
+  "**/config/**",
+  "**/db/**",
+  "**/deps/**",
+  "**/dist/**",
+  "**/extern/**",
+  "**/external/**",
+  "**/generated/**",
+  "**/Godeps/**",
+  "**/gradlew/**",
+  "**/mvnw/**",
+  "**/node_modules/**",
+  "**/protos/**",
+  "**/seed/**",
+  "**/target/**",
+  "**/templates/**",
+  "**/testdata/**",
+  "**/vendor/**",
+  "**/.claude/**",
+  # Python caches and build output.
+  "**/__pycache__/**",
+  "*.pyc",
+  "*.pyo",
+  ".venv/**",
+  ".pytest_cache/**",
+  ".mypy_cache/**",
+  ".ruff_cache/**",
+  ".coverage",
+  "coverage.xml",
+  "htmlcov/**",
+  # Jekyll build output and the uv lock file, neither of them source.
+  "_site/**",
+  "uv.lock",
+]
+
+test_patterns = [
+  "**/test/**",
+  "**/tests/**",
+  "**/spec/**",
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/*_test.*",
+  "**/*_spec.*",
+  "**/test_*.*",
+  "**/spec_*.*",
+]
+
+[smells]
+mode = "block"
+
+[[source]]
+name = "default"
+default = true
+
+[[plugin]]
+name = "gitleaks"
+
+[[plugin]]
+name = "yamllint"
+
+[[plugin]]
+name = "markdownlint"
+
+# The docs wrap prose in long lines, which prettier keeps; inline HTML (the
+# README header) and the blank lines around it are intentional, so the line
+# length, inline HTML and consecutive blank line rules only add noise.
+[[triage]]
+match.rules = ["markdownlint:MD013"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["markdownlint:MD033"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["markdownlint:MD012"]
+set.ignored = true
+
+# The release-please CHANGELOG repeats section headings like "Features" across
+# versions and is machine-generated, so its duplicate-heading and formatting
+# findings don't apply.
+[[triage]]
+match.rules = ["markdownlint:MD024"]
+set.ignored = true
+
+[[exclude]]
+plugins = ["markdownlint"]
+file_patterns = ["CHANGELOG.md"]
+
+# GitHub Actions uses the `on:` key, which yamllint reads as the truthy value
+# "on"; the quoting of strings is a matter of style prettier already handles.
+[[triage]]
+match.rules = ["yamllint:truthy"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["yamllint:quoted-strings"]
+set.ignored = true
+
+# Line length, comment spacing and the document start marker are YAML
+# formatting that prettier already owns, so yamllint only duplicates it.
+[[triage]]
+match.rules = ["yamllint:line-length"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["yamllint:comments"]
+set.ignored = true
+
+[[triage]]
+match.rules = ["yamllint:document-start"]
+set.ignored = true
