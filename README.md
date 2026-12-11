@@ -10,6 +10,7 @@
 [![Marketplace](https://img.shields.io/badge/marketplace-goproxy--gh--pages-blue?logo=github)](https://github.com/marketplace/actions/go-module-proxy-on-github-pages)
 [![Test](https://github.com/udondan/goproxy-gh-pages/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/udondan/goproxy-gh-pages/actions/workflows/test.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/udondan/goproxy-gh-pages/graph/badge.svg)](https://codecov.io/gh/udondan/goproxy-gh-pages)
+[![Maintainability](https://qlty.sh/gh/udondan/projects/goproxy-gh-pages/maintainability.svg)](https://qlty.sh/gh/udondan/projects/goproxy-gh-pages)
 [![License](https://img.shields.io/github/license/udondan/goproxy-gh-pages)](LICENSE)
 
 Publish Go modules from GitHub Pages as a static Go module proxy, without committing the module source to a repository.
@@ -166,7 +167,7 @@ modules: |
 With `merge: true` the build adds its files to whatever is in the output directory already, such as a documentation site built in an earlier step. An existing index page and 404 page are kept.
 
 ```yaml
-- run: make docs # writes _site
+- run: ./build-site.sh # your own build that writes _site
 - uses: udondan/goproxy-gh-pages/build@v1
   with:
     merge: true
@@ -325,6 +326,10 @@ GOPROXY=http://localhost:8000/go GOSUMDB=off go get octo.github.io/widgets/clien
 - [Modes](docs/modes.md)
 - [Security](docs/security.md)
 - [Alternatives](docs/alternatives.md)
+
+## Security and contributing
+
+See [SECURITY.md](https://github.com/udondan/goproxy-gh-pages/blob/main/SECURITY.md) for how to report a vulnerability and [CONTRIBUTING.md](https://github.com/udondan/goproxy-gh-pages/blob/main/CONTRIBUTING.md) for how to work on the project.
 
 ## License
 

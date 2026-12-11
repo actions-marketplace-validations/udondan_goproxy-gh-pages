@@ -53,6 +53,9 @@ jobs:
       contents: read
       pull-requests: read # paths-filter lists the PR's files via the API
     outputs:
+      codeql-actions: ${{ steps.filter.outputs.codeql-actions }}
+      codeql-go: ${{ steps.filter.outputs.codeql-go }}
+      codeql-python: ${{ steps.filter.outputs.codeql-python }}
       code: ${{ steps.filter.outputs.code }}
     steps:
       - name: Check turn
@@ -63,6 +66,25 @@ jobs:
         id: filter
         with:
           filters: |
+            codeql-actions:
+              - .github/workflows/**
+              - .github/actions/**
+              - '**/action.yml'
+              - '**/action.yaml'
+              - .github/workflows/codeql.yml
+              - .github/scripts/check-codeql-results.sh
+            codeql-go:
+              - '**/*.go'
+              - '**/go.mod'
+              - '**/go.sum'
+              - .github/workflows/codeql.yml
+              - .github/scripts/check-codeql-results.sh
+            codeql-python:
+              - '**/*.py'
+              - pyproject.toml
+              - uv.lock
+              - .github/workflows/codeql.yml
+              - .github/scripts/check-codeql-results.sh
             code:
               - goproxy_gh_pages/**
               - tests/**
@@ -74,7 +96,6 @@ jobs:
               - pyproject.toml
               - uv.lock
               - mise.toml
-              - Makefile
               - codecov.yml
               - .github/workflows/test.yml
 
@@ -108,7 +129,11 @@ jobs:
         run: uv run mypy
 
       - name: prettier
-        run: make prettier
+        run: mise run prettier
+        env:
+          # The job installed only uv; the prettier task runs through npx and
+          # needs no mise tool, so don't let the run install the rest.
+          MISE_TASK_RUN_AUTO_INSTALL: false
 
   unit:
     name: Unit tests (Python ${{ matrix.python }}, ${{ matrix.os }})
@@ -220,8 +245,16 @@ jobs:
           go-version-file: tests/compat/go.mod
           cache-dependency-path: tests/compat/go.sum
 
+      # For `mise run`. The compat task uses Go from setup-go, no mise tool.
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install: false
+
       - name: Test
-        run: make compat
+        run: mise run compat
+        env:
+          # No mise tool is needed; Go comes from setup-go.
+          MISE_TASK_RUN_AUTO_INSTALL: false
 
   # The actions as users run them: with the Python of the runner, nothing installed
   action:
@@ -320,7 +353,10 @@ jobs:
           install_args: uv
 
       - name: Benchmark
-        run: make bench
+        run: mise run bench
+        env:
+          # The job installed only uv, which is all the bench task needs.
+          MISE_TASK_RUN_AUTO_INSTALL: false
 
   workflows:
     needs: boarding-gate
@@ -352,6 +388,68 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # zizmor checks the actions online
 
+  # Runs on every change: qlty lints every file, including the docs, and reports
+  # code smells that are new against main.
+  qlty:
+    needs: boarding-gate
+    # Fail instead of skip if boarding-gate failed, see the unit job.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check turn
+        if: needs.boarding-gate.result == 'failure' || needs.boarding-gate.result == 'cancelled'
+        run: exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install qlty
+        uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
+
+      - name: Lint via qlty plugins
+        run: qlty check --all
+
+      - name: Report code smells
+        if: github.event_name != 'pull_request'
+        run: qlty smells --all --no-snippets
+
+      - name: Report new code smells
+        if: github.event_name == 'pull_request'
+        run: qlty smells --upstream origin/main --no-snippets
+
+      - name: Fail on new code smells
+        if: github.event_name == 'pull_request'
+        run: |
+          count=$(qlty smells --upstream origin/main --json --quiet | jq length)
+          if ! [[ $count =~ ^[0-9]+$ ]]; then
+            echo "::error::qlty smells did not return a JSON array"
+            exit 1
+          fi
+          if [ "$count" -gt 0 ]; then
+            echo "::error::qlty found $count new code smell(s) compared to main"
+            exit 1
+          fi
+
+  # Each analysis only runs if its files changed. Skipped if boarding-gate or changes failed or was
+  # cancelled; the required job fails on those anyway.
+  codeql:
+    needs: [boarding-gate, changes]
+    if: >-
+      ${{ !cancelled()
+      && needs.boarding-gate.result != 'failure' && needs.boarding-gate.result != 'cancelled'
+      && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' }}
+    uses: $/.github/workflows/codeql.yml
+    with:
+      actions: ${{ needs.changes.result == 'skipped' || needs.changes.outputs.codeql-actions == 'true' }}
+      go: ${{ needs.changes.result == 'skipped' || needs.changes.outputs.codeql-go == 'true' }}
+      python: ${{ needs.changes.result == 'skipped' || needs.changes.outputs.codeql-python == 'true' }}
+    permissions:
+      contents: read
+      security-events: write # upload the results
+
   # The only test check the ruleset requires, whatever jobs are added later.
   required:
     needs:
@@ -364,6 +462,8 @@ jobs:
       - action
       - benchmark
       - workflows
+      - qlty
+      - codeql
     if: always()
     runs-on: ubuntu-latest
     steps:
